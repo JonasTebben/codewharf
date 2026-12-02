@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Commands with user-configurable shortcuts (Help → Keyboard Shortcuts…).
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case newGroup, showTiles, showList, largerTiles, smallerTiles, toggleShowHidden, fetchAll, pullAll
+    case newGroup, find, showTiles, showList, largerTiles, smallerTiles, toggleShowHidden, fetchAll, pullAll
     case pullHovered, toggleHidden
 
     enum Place: String, CaseIterable {
@@ -18,7 +18,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var place: Place {
         switch self {
         case .newGroup: .file
-        case .showTiles, .showList, .largerTiles, .smallerTiles, .toggleShowHidden: .view
+        case .find, .showTiles, .showList, .largerTiles, .smallerTiles, .toggleShowHidden: .view
         case .fetchAll, .pullAll: .git
         case .pullHovered, .toggleHidden: .pointer
         }
@@ -27,6 +27,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .newGroup: "New Group…"
+        case .find: "Search Projects"
         case .showTiles: "as Tiles"
         case .showList: "as List"
         case .largerTiles: "Larger Tiles"
@@ -43,6 +44,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         let cmd = NSEvent.ModifierFlags.command.rawValue, shift = NSEvent.ModifierFlags.shift.rawValue
         return switch self {
         case .newGroup: Shortcut(key: "n", modifiers: cmd)
+        case .find: Shortcut(key: "f", modifiers: cmd)
         case .showTiles: Shortcut(key: "1", modifiers: cmd)
         case .showList: Shortcut(key: "2", modifiers: cmd)
         case .largerTiles: Shortcut(key: "=", modifiers: cmd)

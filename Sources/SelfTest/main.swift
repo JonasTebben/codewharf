@@ -160,8 +160,27 @@ try! Git.run(["add", "."], in: repo)
 try! Git.run(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first commit"], in: repo)
 let info = Git.lastCommit(at: repo)
 assert(info?.subject == "first commit" && info?.hash.count ?? 0 >= 7)
+assert(info?.branch != nil && info?.dirty == false && info?.ahead == 0)
+fm.createFile(atPath: repo + "/new.txt", contents: nil)
+assert(Git.lastCommit(at: repo)?.dirty == true)
+var st = GitInfo(date: Date(), hash: "abc", subject: "")
+st.applyStatus("# branch.oid abc\n# branch.head (detached)\n# branch.upstream origin/main\n# branch.ab +3 -1\n")
+assert(st.branch == nil && st.ahead == 3 && !st.dirty)
 
 assert(Git.behind(at: repo) == nil) // no upstream
+
+// Search: name or path, case-insensitive, recently opened first, hidden only while shown
+var sl = Library()
+var sg = ProjectGroup(name: "S")
+var p1 = Project(path: "/x/Alpha"); p1.lastOpened = Date(timeIntervalSince1970: 1)
+var p2 = Project(path: "/x/alphabet"); p2.lastOpened = Date(timeIntervalSince1970: 2)
+var p3 = Project(path: "/y/beta"); p3.hidden = true
+sg.projects = [p1, p2, p3]
+sl.groups = [sg]
+assert(sl.search("ALPHA").map(\.path) == ["/x/alphabet", "/x/Alpha"])
+assert(sl.search("/y/").isEmpty)
+sl.showHidden = true
+assert(sl.search("/y/").map(\.path) == ["/y/beta"])
 
 // Workspace folder containing repos
 let ws = folder("workspace", ["notes.md"])

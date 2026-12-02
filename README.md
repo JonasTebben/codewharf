@@ -6,7 +6,7 @@ A native macOS app (SwiftUI) that keeps all your local projects in one place: gr
 
 ![CodeWharf main window: favorites at the top, then nested groups (Work › Acme Corp › Platform) with a tile per project showing its type icon, last commit and a Pull button. Ocean theme, dark.](docs/screenshots/tiles-dark.png)
 
-*Favorites on top, then your groups, nested as deep as you like. Every project shows its type, its last commit (time, short hash, message) and how many new commits are waiting on the remote (↓3). One click opens it in your editor; one click on Pull updates it.*
+*Favorites on top, then your groups, nested as deep as you like. Every project shows its type, its last commit (time, short hash or feature branch, message), uncommitted changes (orange dot), commits you haven't pushed (↑1) and new commits waiting on the remote (↓3). One click opens it in your editor; one click on Pull updates it.*
 
 ## Download
 
@@ -28,6 +28,12 @@ The app is open source and ad-hoc signed, but not notarized by Apple. The first 
 
 *Small tiles with **Show Hidden** on: the hidden project `dotfiles` and the hidden group `Archive` appear dimmed. Collapsed groups show how many projects they contain.*
 
+### Find
+
+- **Search** (⌘F) filters all projects by name or path, recently opened first. Return opens the top hit, Esc clears the search.
+
+![Search for "app" in the dark Ocean theme: two hits, ios-app on the branch feat/widgets with uncommitted changes, and android-app.](docs/screenshots/search-dark.png)
+
 ### Sort and arrange
 
 - **Sort** each group and Favorites by name, recently opened, recently updated (last commit), type, or your own order.
@@ -41,7 +47,8 @@ The app is open source and ad-hoc signed, but not notarized by Apple. The first 
 
 ### Git
 
-- **Last commit** under each project: relative time, short hash and message.
+- **Last commit** under each project: relative time, short hash and message. On a branch other than `main`/`master` the branch name takes the hash's place.
+- **Uncommitted changes** show as an orange dot, **unpushed commits** as ↑N. Both are re-read whenever you switch back to CodeWharf.
 - **One-click Pull** (`--ff-only` by default, so it never creates merge commits; `--rebase` in Settings).
 - **Fetch All** with progress, showing how many commits are waiting (↓N) without touching your files.
 - **Auto-update**: pull or fetch all projects periodically (default every 15 minutes); turn it off per project.
@@ -54,13 +61,13 @@ The app is open source and ad-hoc signed, but not notarized by Apple. The first 
 
 *List view with two columns: name, path and last commit per row.*
 
-![Large tiles in the Ocean theme, light appearance.](docs/screenshots/large-light.png)
+![Large tiles in the Ocean theme, light appearance, with Favorites collapsed: ios-app on a feature branch with uncommitted changes, billing-service with one unpushed commit (↑1), api-gateway three commits behind (↓3).](docs/screenshots/large-light.png)
 
-*Large tiles.*
+*Large tiles, with the git state at a glance.*
 
 ### Keyboard and accessibility
 
-- **Shortcuts** for new group, tiles/list, tile size, show hidden, fetch all and pull all, plus *pull* and *hide* for the project or group under the pointer. See and change them under **Help → Keyboard Shortcuts…**.
+- **Shortcuts** for search, new group, tiles/list, tile size, show hidden, fetch all and pull all, plus *pull* and *hide* for the project or group under the pointer. See and change them under **Help → Keyboard Shortcuts…**.
 - **VoiceOver**: every project is one element with its name, type, last commit and state (favorite, hidden, folder missing), with actions for *Pull*, *Favorite* and *Hide*. Group headers are headings, so the rotor jumps between groups.
 - **Full keyboard access**: Tab to a project, Return or Space opens it.
 - **Reduce Motion** turns off the sliding animations while dragging.
@@ -68,7 +75,7 @@ The app is open source and ad-hoc signed, but not notarized by Apple. The first 
 ### Settings
 
 - Editor or IDE to open projects with: VS Code, Cursor, Kiro, Zed, all JetBrains IDEs, Xcode, Sublime Text and more, whichever are installed.
-- **Per-project editor**: right-click → *Always Open With* to open a project in a different editor than the default (e.g. a Java service in IntelliJ IDEA, everything else in VS Code); *Default* switches back. Right-click → *Open With* opens it once in another editor.
+- **Per-project editor**: right-click → *Always Open With* to open a project in a different editor than the default (e.g. a Java service in IntelliJ IDEA, everything else in VS Code); *Default* switches back. Right-click → *Open With* opens it once in another editor, *Open in Terminal* in Terminal, iTerm, Ghostty, Warp, WezTerm or Kitty, whichever are installed.
 - Pull strategy, sort order for new groups and top-level groups, git refresh on launch, auto-update interval and per-project switches.
 
 <p>
@@ -120,7 +127,7 @@ The icon is cut out of `Resources/icon-source.jpg`; after replacing that image r
 Everything stays on your Mac. Data lives in `~/Library/Application Support/CodeWharf/` (`library.json` and custom `icons/`).
 If `library.json` can't be read, the app renames it to `library.json.broken-<timestamp>` and starts empty, so the old file is never overwritten.
 
-CodeWharf runs `git log`, `git fetch` and `git pull` in the folders you add, using your existing git credentials; it never prompts for passwords.
+CodeWharf runs `git log`, `git status`, `git fetch` and `git pull` in the folders you add, using your existing git credentials; it never prompts for passwords.
 
 ## License
 

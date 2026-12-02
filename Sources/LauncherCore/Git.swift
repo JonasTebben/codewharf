@@ -4,9 +4,29 @@ public struct GitInfo: Equatable {
     public var date: Date
     public var hash: String
     public var subject: String
+    /// nil on a detached HEAD.
+    public var branch: String?
+    /// Local commits not pushed to the upstream yet.
+    public var ahead = 0
+    /// Uncommitted changes, untracked files included.
+    public var dirty = false
 
     public init(date: Date, hash: String, subject: String) {
         self.date = date; self.hash = hash; self.subject = subject
+    }
+
+    /// Adds branch, ahead and dirty from `git status --porcelain=v2 --branch`.
+    public mutating func applyStatus(_ output: String) {
+        for line in output.split(separator: "\n") {
+            if line.hasPrefix("# branch.head ") {
+                let head = String(line.dropFirst("# branch.head ".count))
+                branch = head == "(detached)" ? nil : head
+            } else if line.hasPrefix("# branch.ab +") {
+                ahead = Int(line.dropFirst("# branch.ab +".count).prefix { $0.isNumber }) ?? 0
+            } else if !line.hasPrefix("#") {
+                dirty = true
+            }
+        }
     }
 
     /// Parses `git log -1 --format=%ct%x09%h%x09%s`.
@@ -21,8 +41,10 @@ public struct GitInfo: Equatable {
 public enum Git {
     /// Blocking; call off the main thread. Returns nil when the folder is not a git repo or has no commits.
     public static func lastCommit(at path: String) -> GitInfo? {
-        guard let r = try? run(["log", "-1", "--format=%ct%x09%h%x09%s"], in: path), r.status == 0 else { return nil }
-        return GitInfo.parse(r.output)
+        guard let r = try? run(["log", "-1", "--format=%ct%x09%h%x09%s"], in: path), r.status == 0,
+              var info = GitInfo.parse(r.output) else { return nil }
+        if let s = try? run(["status", "--porcelain=v2", "--branch"], in: path), s.status == 0 { info.applyStatus(s.output) }
+        return info
     }
 
     /// Fast-forward only by default, so a one-click pull never creates merge commits. Throws git's message on failure.

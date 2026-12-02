@@ -41,8 +41,9 @@ struct ContentView: View {
         @Bindable var model = model
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                if !model.library.groups.isEmpty { FavoritesSection() }
-                ForEach(model.library.visibleChildren(of: nil)) { GroupSection(group: $0, depth: 0) }
+                if !model.query.isEmpty { SearchResults() }
+                else if !model.library.groups.isEmpty { FavoritesSection() }
+                if model.query.isEmpty { ForEach(model.library.visibleChildren(of: nil)) { GroupSection(group: $0, depth: 0) } }
                 if model.library.groups.isEmpty {
                     ContentUnavailableView {
                         Label("No Groups Yet", systemImage: "square.grid.2x2")
@@ -57,6 +58,9 @@ struct ContentView: View {
             .padding(20)
         }
         .themed(model.library)
+        .searchable(text: $model.query, placement: .toolbar, prompt: "Search Projects")
+        // Return opens the top hit: a few letters and Return open a project.
+        .onSubmit(of: .search) { if let p = model.library.search(model.query).first { model.open(p) } }
         .toolbar {
             Picker("View", selection: $model.library.listView) {
                 Label("Tiles", systemImage: "square.grid.2x2").tag(false)
@@ -273,6 +277,27 @@ struct FavoritesSection: View {
         .background(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 2)
             .opacity(model.dropTarget == Container.favoritesID ? 1 : 0))
         .onDrop(of: LauncherDrop.types, delegate: LauncherDrop(model: model, container: .favorites, target: nil))
+    }
+}
+
+/// Flat search hits from every group, without drag and drop: their order is not the user's to change.
+struct SearchResults: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let hits = model.library.search(model.query)
+        if hits.isEmpty {
+            ContentUnavailableView.search(text: model.query)
+        } else {
+            let columns = model.library.listView
+                ? Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: max(1, model.library.listColumns))
+                : [GridItem(.adaptive(minimum: model.library.tileSize.minWidth), spacing: 12, alignment: .top)]
+            LazyVGrid(columns: columns, alignment: .leading, spacing: model.library.listView ? 6 : 12) {
+                ForEach(hits) { p in
+                    ProjectTile(project: p, container: .group(model.library.group(containing: p.id)!), previous: nil, next: nil)
+                }
+            }
+        }
     }
 }
 
@@ -499,6 +524,13 @@ struct ProjectTile: View {
                 }
             }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)]) }
+            if installedTerminals.count > 1 {
+                Menu("Open in Terminal") {
+                    ForEach(installedTerminals, id: \.1) { t in Button(t.0) { model.openInTerminal(project, bundleID: t.1) } }
+                }
+            } else if let t = installedTerminals.first {
+                Button("Open in Terminal") { model.openInTerminal(project, bundleID: t.1) }
+            }
             if model.git[project.id] != nil {
                 Divider()
                 Button("Pull") { model.pull(project) }
@@ -546,7 +578,21 @@ struct GitLine: View {
             HStack(spacing: 4) {
                 Text(info.date, format: .relative(presentation: .named))
                 Text("·")
-                Text(info.hash).monospaced()
+                // The usual default branch would only repeat itself on every tile: show the hash there instead.
+                if let b = info.branch, b != "main", b != "master" {
+                    Text("\(Image(systemName: "arrow.triangle.branch"))\u{2009}\(b)").truncationMode(.middle)
+                        .help("Branch \(b)").accessibilityLabel("Branch \(b)")
+                } else {
+                    Text(info.hash).monospaced()
+                }
+                if info.dirty {
+                    Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(.orange)
+                        .help("Uncommitted changes").accessibilityLabel("Uncommitted changes")
+                }
+                if info.ahead > 0 {
+                    Text("↑\(info.ahead)").foregroundStyle(.orange).help("\(info.ahead) local commits not pushed yet")
+                        .accessibilityLabel("\(info.ahead) commits to push")
+                }
                 if let n = model.behind[project.id], n > 0 {
                     Text("↓\(n)").foregroundStyle(Color.accentColor).help("\(n) new commits on the remote; click Pull to get them")
                         .accessibilityLabel("\(n) new commits to pull")
@@ -563,7 +609,7 @@ struct GitLine: View {
         .lineLimit(1) // truncate, never wrap letter by letter when squeezed
         .font(.caption2)
         .foregroundStyle(.secondary)
-        .help("\(info.date.formatted(date: .abbreviated, time: .shortened)) · \(info.hash)\n\(info.subject)")
+        .help("\(info.date.formatted(date: .abbreviated, time: .shortened)) · \(info.branch.map { "\($0) · " } ?? "")\(info.hash)\n\(info.subject)")
     }
 }
 

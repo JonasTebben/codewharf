@@ -38,6 +38,8 @@ final class AppModel {
         return q
     }()
     var error: String?
+    /// Toolbar search; non-empty shows a flat list of hits instead of the groups.
+    var query = ""
     var confirmDelete: ProjectGroup?
     var hovered: UUID?
     var hoveredGroup: UUID?
@@ -77,6 +79,10 @@ final class AppModel {
         library = Storage.load()
         DispatchQueue.main.async { self.applyAppearance() } // NSApp exists only once the app has started
         if library.refreshGitOnLaunch { refreshAllGit() }
+        // Back from the editor: re-read branch and uncommitted changes (local git only, no network).
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.refreshAllGit()
+        }
         // Checks once a minute whether the configured interval has passed.
         Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.autoUpdateIfDue() }
         // Records shortcuts; local monitors see keys before the menus, so the old shortcut doesn't fire.
@@ -266,6 +272,14 @@ final class AppModel {
         library.updateProject(p.id) { $0.lastOpened = Date() }
     }
 
+    func openInTerminal(_ p: Project, bundleID: String) {
+        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
+        NSWorkspace.shared.open([URL(fileURLWithPath: p.path)], withApplicationAt: terminal,
+                                configuration: NSWorkspace.OpenConfiguration()) { _, err in
+            if let err { DispatchQueue.main.async { self.error = err.localizedDescription } }
+        }
+    }
+
     func rename(_ p: Project) {
         ask("Rename Project", initial: p.customName ?? p.name, message: "Leave empty to use the folder name.") { name in
             let name = name.trimmingCharacters(in: .whitespaces)
@@ -332,7 +346,7 @@ final class AppModel {
     }
 
     func refreshGit(_ p: Project) {
-        DispatchQueue.global(qos: .utility).async {
+        fetchQueue.addOperation {
             let info = Git.lastCommit(at: p.path)
             DispatchQueue.main.async { self.setGit(p.id, info) }
         }
@@ -367,6 +381,15 @@ final class AppModel {
         if library.project(id)?.lastCommit != info?.date { library.updateProject(id) { $0.lastCommit = info?.date } }
     }
 
+    /// SwiftUI's `searchFocused` needs macOS 15, so ⌘F reaches the toolbar's search field through AppKit.
+    private func focusSearch() {
+        guard let window = NSApp.windows.first(where: { $0.title == "CodeWharf" }) else { return }
+        window.makeKeyAndOrderFront(nil)
+        let item = window.toolbar?.items.first { $0 is NSSearchToolbarItem || $0.view is NSSearchField }
+        if let s = item as? NSSearchToolbarItem { s.beginSearchInteraction() }
+        else if let field = item?.view { window.makeFirstResponder(field) }
+    }
+
     func canPerform(_ a: ShortcutAction) -> Bool {
         let sizes = TileSize.allCases, i = sizes.firstIndex(of: library.tileSize)!
         switch a {
@@ -382,6 +405,7 @@ final class AppModel {
         let sizes = TileSize.allCases, i = sizes.firstIndex(of: library.tileSize)!
         switch a {
         case .newGroup: newGroup()
+        case .find: focusSearch()
         case .showTiles: library.listView = false
         case .showList: library.listView = true
         case .largerTiles: library.tileSize = sizes[min(i + 1, sizes.count - 1)]
@@ -433,6 +457,12 @@ enum Container: Equatable {
         }
     }
 }
+
+/// Terminals that open a new window in a folder handed to them, read once at startup.
+let installedTerminals = [
+    ("Terminal", "com.apple.Terminal"), ("iTerm", "com.googlecode.iterm2"), ("Ghostty", "com.mitchellh.ghostty"),
+    ("Warp", "dev.warp.Warp-Stable"), ("WezTerm", "com.github.wez.wezterm"), ("Kitty", "net.kovidgoyal.kitty"),
+].filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.1) != nil }
 
 /// Editors that open a folder like VS Code. Settings lists the installed ones.
 let editors: [(name: String, bundleID: String)] = [

@@ -47,6 +47,11 @@ P = [
     ("Private", "dotfiles", [], [("zsh: faster prompt", 1*D), ("git: aliases", 40*D)], False, 0),
     ("Archive", "old-website", ["package.json"], [("chore: archive", 400*D), ("feat: guestbook", 900*D)], False, 0),
 ]
+# Working-tree states shown on the tiles: a feature branch, uncommitted changes (orange dot), unpushed commits (↑N).
+BRANCH = {"ios-app": "feat/widgets", "data-pipeline": "perf/parquet"}
+DIRTY = {"web-dashboard", "space-shooter", "ios-app"}
+AHEAD = {"billing-service": [("feat: payment reminders", 25 * 60)]}
+
 TYPES = {"go.mod": "go", "pom.xml": "java", "tsconfig.json": "typescript", "Package.swift": "swift",
          "build.gradle.kts": "java", "pyproject.toml": "python", "requirements.txt": "python", "Cargo.toml": "rust",
          "mix.exs": "elixir", "composer.json": "php", "Gemfile": "ruby", "project.godot": "godot",
@@ -79,7 +84,7 @@ for i, (gpath, name, markers, commits, fav, behind) in enumerate(P):
     git(repo, "init", "-q", "-b", "main")
     for n, (msg, ago) in enumerate(reversed(commits)):
         commit(repo, msg, ago, n)
-    if behind:  # a remote with newer commits, so the app shows ↓N and the Pull button matters
+    if behind or name in AHEAD:  # a remote with newer commits, so the app shows ↓N and the Pull button matters
         bare = os.path.join(REMOTES, name + ".git")
         git(ROOT, "clone", "-q", "--bare", repo, bare)
         git(repo, "remote", "add", "origin", bare)
@@ -91,6 +96,14 @@ for i, (gpath, name, markers, commits, fav, behind) in enumerate(P):
             commit(other, f"feat: teammate change {k + 1}", 10 * 60 - k, 0)
         git(other, "push", "-q", "origin", "main")
         shutil.rmtree(other)
+    for n, (msg, ago) in enumerate(AHEAD.get(name, [])):
+        commit(repo, msg, ago, n)
+        commits = [(msg, ago)] + commits
+    if name in BRANCH:
+        git(repo, "checkout", "-q", "-b", BRANCH[name])
+    if name in DIRTY:
+        with open(os.path.join(repo, "NOTES.md"), "w") as f:
+            f.write("work in progress\n")
     ptype = next((TYPES[m] for m in reversed(markers) if m in TYPES), "folder")
     if "tsconfig.json" in markers:
         ptype = "typescript"

@@ -280,6 +280,15 @@ public struct Library: Codable {
         showHidden ? projects : projects.filter { $0.hidden != true }
     }
 
+    /// Projects whose name or path contains `query`, recently opened first. Respects "Show Hidden",
+    /// for hidden groups too.
+    public func search(_ query: String) -> [Project] {
+        let hiddenGroups = showHidden ? [] : Set(groups.filter { $0.hidden == true }.flatMap { subtree(of: $0.id) })
+        return visible(groups.filter { !hiddenGroups.contains($0.id) }.flatMap(\.projects))
+            .filter { $0.name.localizedCaseInsensitiveContains(query) || $0.path.localizedCaseInsensitiveContains(query) }
+            .sorted { ($0.lastOpened ?? .distantPast, $1.name) > ($1.lastOpened ?? .distantPast, $0.name) }
+    }
+
     public var hasHidden: Bool {
         groups.contains { $0.hidden == true || $0.projects.contains { $0.hidden == true } }
     }
