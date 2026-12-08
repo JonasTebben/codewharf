@@ -168,6 +168,38 @@ st.applyStatus("# branch.oid abc\n# branch.head (detached)\n# branch.upstream or
 assert(st.branch == nil && st.ahead == 3 && !st.dirty)
 
 assert(Git.behind(at: repo) == nil) // no upstream
+try! Git.pull(at: repo) // no upstream: no error
+try! Git.run(["branch", "gone"], in: repo)
+let clone = repo + "-clone"
+try! Git.run(["clone", "-q", "-b", "gone", repo, clone], in: repo)
+try! Git.run(["branch", "-D", "gone"], in: repo)
+try! Git.pull(at: clone) // upstream branch deleted on the remote: no error
+try! Git.pull(at: clone, rebase: true)
+let dirty = repo + "-dirty"
+try! Git.run(["clone", "-q", repo, dirty], in: repo)
+try! Git.run(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "second", "--allow-empty"], in: repo)
+try! "local".write(toFile: dirty + "/README.md", atomically: true, encoding: .utf8)
+try! Git.pull(at: dirty, rebase: true) // uncommitted changes: stashed and reapplied
+assert(Git.lastCommit(at: dirty)?.subject == "second" && (try! String(contentsOfFile: dirty + "/README.md")) == "local")
+try! "remote".write(toFile: repo + "/README.md", atomically: true, encoding: .utf8)
+try! Git.run(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "third"], in: repo)
+do { try Git.pull(at: dirty, rebase: true); assertionFailure("conflicting autostash must throw") } catch {}
+assert(try! Git.run(["stash", "list"], in: dirty).output.contains("autostash")) // local change kept in the stash
+try! Git.run(["remote", "set-url", "origin", clone + "-missing"], in: clone)
+let sw = repo + "-switch"
+try! Git.run(["clone", "-q", repo, sw], in: repo)
+let start = Git.lastCommit(at: sw)!.branch! // main or master, depending on git's config
+assert(Git.lastCommit(at: sw)?.baseBranches == [start] && Git.lastCommit(at: sw)?.previous == nil)
+try! Git.run(["switch", "-qc", "feature"], in: sw)
+try! Git.run(["branch", "develop"], in: sw)
+assert(Git.lastCommit(at: sw)?.baseBranches == [start, "develop"])
+fm.createFile(atPath: sw + "/wip.txt", contents: nil)
+try! Git.switchBranch(at: sw, to: "develop") // uncommitted changes come along
+assert(Git.lastCommit(at: sw)?.branch == "develop" && Git.lastCommit(at: sw)?.previous == "feature")
+try! Git.switchBranch(at: sw, to: "feature")
+assert(Git.lastCommit(at: sw)?.previous == "develop")
+assert((try? Git.switchBranch(at: sw, to: "nope")) == nil)
+assert((try? Git.pull(at: clone)) == nil) // real failures still throw
 
 // Search: name or path, case-insensitive, recently opened first, hidden only while shown
 var sl = Library()

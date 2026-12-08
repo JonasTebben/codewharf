@@ -420,6 +420,20 @@ final class AppModel {
         }
     }
 
+    /// `pull` brings a base branch up to date after the switch; switching back leaves the branch as it was.
+    func switchBranch(_ p: Project, to branch: String, pull: Bool) {
+        guard !pulling.contains(p.id) else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try Git.switchBranch(at: p.path, to: branch) }
+            DispatchQueue.main.async {
+                if case .failure(let e) = result {
+                    self.error = "Switching \(p.name) to \(branch) failed:\n\(e.localizedDescription)"
+                }
+                if case .success = result, pull { self.pull(p) } else { self.refreshGit(p) }
+            }
+        }
+    }
+
     func pull(_ p: Project) {
         guard !pulling.contains(p.id) else { return }
         pulling.insert(p.id)

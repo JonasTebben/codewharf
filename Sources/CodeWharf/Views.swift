@@ -531,9 +531,15 @@ struct ProjectTile: View {
             } else if let t = installedTerminals.first {
                 Button("Open in Terminal") { model.openInTerminal(project, bundleID: t.1) }
             }
-            if model.git[project.id] != nil {
+            if let info = model.git[project.id] {
                 Divider()
                 Button("Pull") { model.pull(project) }
+                ForEach(info.baseBranches.filter { $0 != info.branch }, id: \.self) { b in
+                    Button("Switch to \(b) and Pull") { model.switchBranch(project, to: b, pull: true) }
+                }
+                if let prev = info.previous, prev != info.branch {
+                    Button("Switch Back to \(prev)") { model.switchBranch(project, to: prev, pull: false) }
+                }
                 Toggle("Auto-update", isOn: Binding(get: { project.autoUpdate },
                                                     set: { v in model.library.updateProject(project.id) { $0.autoUpdate = v } }))
             }

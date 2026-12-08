@@ -49,7 +49,8 @@ The app is open source and ad-hoc signed, but not notarized by Apple. The first 
 
 - **Last commit** under each project: relative time, short hash and message. On a branch other than `main`/`master` the branch name takes the hash's place.
 - **Uncommitted changes** show as an orange dot, **unpushed commits** as ↑N. Both are re-read whenever you switch back to CodeWharf.
-- **One-click Pull** (`--ff-only` by default, so it never creates merge commits; `--rebase` in Settings).
+- **One-click Pull** (`--ff-only` by default, so it never creates merge commits; `--rebase` in Settings, which stashes uncommitted changes and reapplies them). A branch without an upstream, or whose upstream was deleted after a merge, is skipped instead of reported as an error.
+- **Switch to main, master or develop and pull** from the context menu, and **Switch Back** to the branch you were on before. Git itself remembers that branch, so it also works after switching in a terminal or editor.
 - **Fetch All** with progress, showing how many commits are waiting (↓N) without touching your files.
 - **Auto-update**: pull or fetch all projects periodically (default every 15 minutes); turn it off per project.
 
@@ -127,7 +128,7 @@ The icon is cut out of `Resources/icon-source.jpg`; after replacing that image r
 Everything stays on your Mac. Data lives in `~/Library/Application Support/CodeWharf/` (`library.json` and custom `icons/`).
 If `library.json` can't be read, the app renames it to `library.json.broken-<timestamp>` and starts empty, so the old file is never overwritten.
 
-CodeWharf runs `git log`, `git status`, `git fetch` and `git pull` in the folders you add, using your existing git credentials; it never prompts for passwords.
+CodeWharf runs `git log`, `git status`, `git fetch`, `git pull` and `git switch` in the folders you add, using your existing git credentials; it never prompts for passwords.
 
 ## License
 

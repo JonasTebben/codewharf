@@ -10,6 +10,10 @@ public struct GitInfo: Equatable {
     public var ahead = 0
     /// Uncommitted changes, untracked files included.
     public var dirty = false
+    /// main, master and develop, where they exist locally or on origin.
+    public var baseBranches: [String] = []
+    /// The branch checked out before the current one, from git's own reflog (`@{-1}`); nil when it is gone.
+    public var previous: String?
 
     public init(date: Date, hash: String, subject: String) {
         self.date = date; self.hash = hash; self.subject = subject
@@ -44,12 +48,36 @@ public enum Git {
         guard let r = try? run(["log", "-1", "--format=%ct%x09%h%x09%s"], in: path), r.status == 0,
               var info = GitInfo.parse(r.output) else { return nil }
         if let s = try? run(["status", "--porcelain=v2", "--branch"], in: path), s.status == 0 { info.applyStatus(s.output) }
+        let names = ["main", "master", "develop"]
+        if let r = try? run(["for-each-ref", "--format=%(refname:short)"]
+                            + names.flatMap { ["refs/heads/\($0)", "refs/remotes/origin/\($0)"] }, in: path), r.status == 0 {
+            let found = Set(r.output.split(separator: "\n").map { $0.hasPrefix("origin/") ? String($0.dropFirst(7)) : String($0) })
+            info.baseBranches = names.filter(found.contains)
+        }
+        if let r = try? run(["rev-parse", "--abbrev-ref", "@{-1}"], in: path), r.status == 0 {
+            let name = r.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            info.previous = name.isEmpty ? nil : name
+        }
         return info
     }
 
     /// Fast-forward only by default, so a one-click pull never creates merge commits. Throws git's message on failure.
     public static func pull(at path: String, rebase: Bool = false) throws {
-        let r = try run(["pull", rebase ? "--rebase" : "--ff-only"], in: path)
+        // No upstream: nothing to pull, and git would fail with "no tracking information".
+        guard try run(["rev-parse", "--abbrev-ref", "@{u}"], in: path).status == 0 else { return }
+        // Autostash: a rebase refuses to start with uncommitted changes, even ones the pull does not touch.
+        let r = try run(["pull"] + (rebase ? ["--rebase", "--autostash"] : ["--ff-only"]), in: path)
+        // Git exits 0 when the stashed changes do not reapply; they stay in the stash, so say so.
+        if r.output.contains("autostash resulted in conflicts") { throw GitError(message: r.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        // Upstream branch deleted on the remote (merged PR): nothing to pull either.
+        // shortcut: matches git's English message (/usr/bin/git is not localized), switch to ls-remote if that changes.
+        if r.status != 0, !r.output.contains("no such ref was fetched") { throw GitError(message: r.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    /// Uncommitted changes come along; git refuses when they would be overwritten. A branch that only exists
+    /// on origin gets a local tracking branch.
+    public static func switchBranch(at path: String, to branch: String) throws {
+        let r = try run(["switch", branch], in: path)
         if r.status != 0 { throw GitError(message: r.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
